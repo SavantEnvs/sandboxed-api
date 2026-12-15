@@ -1,0 +1,6 @@
+project: savantenvs/sandboxed-api
+target: fuzz-mounts
+cmds:
+  - cmd: /mayhem/mayhem/build/tree/bin/fuzz_mounts
+    libfuzzer: true
+    timeout: 10

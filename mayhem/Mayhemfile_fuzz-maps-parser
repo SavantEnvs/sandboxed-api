@@ -1,0 +1,9 @@
+project: savantenvs/sandboxed-api
+target: fuzz-maps-parser
+testsuite:
+  - https://$MAYHEM_DOMAIN/$MAYHEM_PROJECT/$MAYHEM_TARGET/testsuite.tar
+  - file://mayhem/fuzz-maps-parser/testsuite
+cmds:
+  - cmd: /mayhem/mayhem/build/tree/bin/fuzz_maps_parser
+    libfuzzer: true
+    timeout: 10

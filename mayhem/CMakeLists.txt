@@ -1,0 +1,78 @@
+# Out-of-tree wrapper that embeds upstream Sandboxed API (the parent directory) and adds the fuzz
+# harnesses. SanCov (SAPI_FUZZ_COMPILE_FLAGS) goes only on targets defined under upstream's
+# sandboxed_api/ tree, so coverage tracks the project code. The sanitizer flags themselves reach
+# every target, dependencies included, through CMAKE_C_FLAGS/CMAKE_CXX_FLAGS in build.sh: abseil's
+# hash-table layout changes under ASan, so abseil and protobuf must be built the same way.
+cmake_minimum_required(VERSION 3.25..4.2)
+project(sapi_mayhem C CXX ASM)
+
+set(SAPI_FUZZ_COMPILE_FLAGS "" CACHE STRING "Compile flags for project code and harnesses")
+set(SAPI_FUZZ_LINK_FLAGS "" CACHE STRING "Link flags for every executable")
+set(SAPI_FUZZ_ENGINE "-fsanitize=fuzzer" CACHE STRING "libFuzzer link flag")
+set(SAPI_STANDALONE_MAIN "" CACHE FILEPATH "Run-once driver for -standalone binaries")
+separate_arguments(_fuzz_cflags UNIX_COMMAND "${SAPI_FUZZ_COMPILE_FLAGS}")
+separate_arguments(_fuzz_ldflags UNIX_COMMAND "${SAPI_FUZZ_LINK_FLAGS}")
+separate_arguments(_fuzz_engine UNIX_COMMAND "${SAPI_FUZZ_ENGINE}")
+
+add_subdirectory(.. sapi)
+
+set(SAPI_LSAN_OFF_SRC "${CMAKE_CURRENT_SOURCE_DIR}/lsan_off.cc" CACHE FILEPATH "LSan-off hook linked into every executable")
+add_library(mayhem_lsan_off OBJECT "${SAPI_LSAN_OFF_SRC}")
+target_compile_options(mayhem_lsan_off PRIVATE ${_fuzz_cflags})
+
+function(_mayhem_instrument dir)
+  get_property(_targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(t IN LISTS _targets)
+    get_target_property(_type ${t} TYPE)
+    if(_type MATCHES "^(STATIC_LIBRARY|OBJECT_LIBRARY|SHARED_LIBRARY|EXECUTABLE)$")
+      target_compile_options(${t} PRIVATE ${_fuzz_cflags})
+    endif()
+    if(_type STREQUAL "EXECUTABLE")
+      target_link_options(${t} PRIVATE ${_fuzz_ldflags})
+      target_sources(${t} PRIVATE $<TARGET_OBJECTS:mayhem_lsan_off>)
+    endif()
+  endforeach()
+  get_property(_subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+  foreach(d IN LISTS _subdirs)
+    _mayhem_instrument("${d}")
+  endforeach()
+endfunction()
+_mayhem_instrument("${CMAKE_CURRENT_SOURCE_DIR}/../sandboxed_api")
+
+add_library(mayhem_standalone_main OBJECT "${SAPI_STANDALONE_MAIN}")
+target_compile_options(mayhem_standalone_main PRIVATE ${_fuzz_cflags})
+
+set(MAYHEM_BIN_DIR "${CMAKE_CURRENT_BINARY_DIR}/bin")
+
+function(mayhem_fuzzer name)
+  foreach(variant IN ITEMS fuzz standalone)
+    if(variant STREQUAL "fuzz")
+      set(t ${name})
+    else()
+      set(t ${name}-standalone)
+    endif()
+    add_executable(${t} harnesses/${name}.cc $<TARGET_OBJECTS:mayhem_lsan_off>)
+    target_compile_options(${t} PRIVATE ${_fuzz_cflags})
+    target_link_libraries(${t} PRIVATE ${ARGN} absl::status absl::statusor absl::strings absl::span)
+    target_include_directories(${t} PRIVATE "${SAPI_SOURCE_DIR}" "${SAPI_BINARY_DIR}")
+    if(variant STREQUAL "fuzz")
+      target_link_options(${t} PRIVATE ${_fuzz_ldflags} ${_fuzz_engine})
+    else()
+      target_sources(${t} PRIVATE $<TARGET_OBJECTS:mayhem_standalone_main>)
+      target_link_options(${t} PRIVATE ${_fuzz_ldflags})
+    endif()
+    set_target_properties(${t} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${MAYHEM_BIN_DIR}")
+    add_dependencies(mayhem_fuzzers ${t})
+  endforeach()
+endfunction()
+
+add_custom_target(mayhem_fuzzers)
+mayhem_fuzzer(fuzz_comms_recv sandbox2::comms sapi::status_proto absl::status
+              protobuf::libprotobuf)
+mayhem_fuzzer(fuzz_comms_cmsg sandbox2::comms)
+mayhem_fuzzer(fuzz_elf sandbox2::minielf sapi::fileops)
+mayhem_fuzzer(fuzz_bpf sandbox2::bpfdisassembler sandbox2::bpf_evaluator absl::span)
+mayhem_fuzzer(fuzz_maps_parser sandbox2::maps_parser)
+mayhem_fuzzer(fuzz_network_filtering sandbox2::network_proxy_filtering)
+mayhem_fuzzer(fuzz_syscall sandbox2::syscall sapi::config)
+mayhem_fuzzer(fuzz_mounts sandbox2::mounts sandbox2::mount_tree_proto protobuf::libprotobuf)

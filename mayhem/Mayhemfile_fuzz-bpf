@@ -1,0 +1,9 @@
+project: savantenvs/sandboxed-api
+target: fuzz-bpf
+testsuite:
+  - https://$MAYHEM_DOMAIN/$MAYHEM_PROJECT/$MAYHEM_TARGET/testsuite.tar
+  - file://mayhem/fuzz-bpf/testsuite
+cmds:
+  - cmd: /mayhem/mayhem/build/tree/bin/fuzz_bpf
+    libfuzzer: true
+    timeout: 10

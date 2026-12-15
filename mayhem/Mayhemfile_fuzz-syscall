@@ -1,0 +1,6 @@
+project: savantenvs/sandboxed-api
+target: fuzz-syscall
+cmds:
+  - cmd: /mayhem/mayhem/build/tree/bin/fuzz_syscall
+    libfuzzer: true
+    timeout: 10

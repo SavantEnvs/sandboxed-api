@@ -1,0 +1,9 @@
+project: savantenvs/sandboxed-api
+target: fuzz-comms-recv
+testsuite:
+  - https://$MAYHEM_DOMAIN/$MAYHEM_PROJECT/$MAYHEM_TARGET/testsuite.tar
+  - file://mayhem/fuzz-comms-recv/testsuite
+cmds:
+  - cmd: /mayhem/mayhem/build/tree/bin/fuzz_comms_recv
+    libfuzzer: true
+    timeout: 10

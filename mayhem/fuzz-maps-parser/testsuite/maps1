@@ -1,0 +1,5 @@
+555555554000-555555556000 r--p 00000000 08:02 1234567   /usr/bin/cat
+555555556000-55555555a000 r-xp 00002000 08:02 1234567   /usr/bin/cat
+7ffff7dd3000-7ffff7dfc000 r-xp 00000000 fd:01 98765     /lib/x86_64-linux-gnu/ld-2.31.so
+7ffffffde000-7ffffffff000 rw-p 00000000 00:00 0          [stack]
+ffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0  [vsyscall]

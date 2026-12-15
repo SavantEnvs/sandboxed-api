@@ -1,0 +1,6 @@
+project: savantenvs/sandboxed-api
+target: fuzz-network-filtering
+cmds:
+  - cmd: /mayhem/mayhem/build/tree/bin/fuzz_network_filtering
+    libfuzzer: true
+    timeout: 10
